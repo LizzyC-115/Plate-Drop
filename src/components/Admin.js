@@ -128,10 +128,18 @@ function Admin() {
         body: JSON.stringify(body)
       });
 
-      const data = await response.json();
+      const fallback = response.clone();
+      let data;
+
+      try {
+        data = await response.json();
+      } catch (_) {
+        const text = await fallback.text();
+        throw new Error(`HTTP ${response.status}: ${text}`);
+      }
 
       if (!response.ok) {
-        throw new Error(data.error || 'Request failed');
+        throw new Error(data.error || `Request failed (status ${response.status})`);
       }
 
       setActionMessage(JSON.stringify(data, null, 2));
