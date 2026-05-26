@@ -43,7 +43,9 @@ function Profile({ user, setUser }) {
 
   const loadSavedProfile = async () => {
     try {
-      const savedEmail = localStorage.getItem('plateDropEmail');
+      const savedEmail = String(localStorage.getItem('plateDropEmail') || '')
+        .trim()
+        .toLowerCase();
 
       if (savedEmail) {
         const usersRef = collection(db, 'users');
@@ -303,14 +305,17 @@ function Profile({ user, setUser }) {
 
   const handleSubmit = async () => {
     try {
+      const normalizedEmail = String(formData.email || '').trim().toLowerCase();
+
       const profileToSave = {
         ...formData,
+        email: normalizedEmail,
         kmkADT: normalizeKMKAnswer(formData.kmkADT),
         kmk198Events: normalizeKMKAnswer(formData.kmk198Events)
       };
 
       const usersRef = collection(db, 'users');
-      const q = query(usersRef, where('email', '==', profileToSave.email));
+      const q = query(usersRef, where('email', '==', normalizedEmail));
       const querySnapshot = await getDocs(q);
 
       if (!querySnapshot.empty) {
@@ -323,13 +328,29 @@ function Profile({ user, setUser }) {
       } else {
         await addDoc(collection(db, 'users'), {
           ...profileToSave,
-          createdAt: new Date()
+          createdAt: new Date(),
+          updatedAt: new Date()
         });
       }
 
-      localStorage.setItem('plateDropEmail', profileToSave.email);
+      localStorage.setItem('plateDropEmail', normalizedEmail);
       setUser(profileToSave);
       setSaved(true);
+
+      fetch('/api/recompute-matches', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          source: 'profile_save'
+        })
+      }).catch((error) => {
+        console.warn(
+          'Profile saved, but match recomputation was not triggered:',
+          error
+        );
+      });
 
       setTimeout(() => {
         navigate('/matches');

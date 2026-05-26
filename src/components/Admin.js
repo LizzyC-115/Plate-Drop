@@ -1,87 +1,183 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, ArrowLeft, Download, Users, TrendingUp } from 'lucide-react';
+import {
+  Heart,
+  ArrowLeft,
+  Download,
+  Users,
+  TrendingUp,
+  RefreshCw,
+  Send,
+  Mail
+} from 'lucide-react';
 import { db } from '../firebase';
 import { collection, getDocs } from 'firebase/firestore';
 
 function Admin() {
   const navigate = useNavigate();
+
   const [users, setUsers] = useState([]);
+  const [matches, setMatches] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({});
+
+  const [adminSecret, setAdminSecret] = useState('');
+  const [testEmail, setTestEmail] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionMessage, setActionMessage] = useState('');
 
   useEffect(() => {
     loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadData = async () => {
     try {
       setLoading(true);
-      const usersRef = collection(db, 'users');
-      const snapshot = await getDocs(usersRef);
-      const allUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setUsers(allUsers);
 
-      const statistics = calculateStats(allUsers);
-      setStats(statistics);
-      setLoading(false);
+      const usersSnapshot = await getDocs(collection(db, 'users'));
+      const allUsers = usersSnapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+
+      let allMatches = [];
+
+      try {
+        const matchesSnapshot = await getDocs(collection(db, 'matches_current'));
+        allMatches = matchesSnapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+      } catch (error) {
+        console.warn('No matches_current collection yet:', error);
+      }
+
+      setUsers(allUsers);
+      setMatches(allMatches);
     } catch (error) {
-      console.error('Error loading data:', error);
+      console.error('Error loading admin data:', error);
+      setActionMessage(`Error loading data: ${error.message}`);
+    } finally {
       setLoading(false);
     }
   };
 
-  const calculateStats = (users) => {
-    const stats = {
-      totalUsers: users.length,
-      yearDistribution: {},
-      topicDistribution: {},
-      teachingStyleDistribution: {},
-      hangoutDistribution: {}
-    };
+  const formatValue = (value) => {
+    if (value === null || value === undefined) return '';
 
-    users.forEach(user => {
-      stats.yearDistribution[user.year] = (stats.yearDistribution[user.year] || 0) + 1;
-      stats.topicDistribution[user.favoriteCS106BTopic] = (stats.topicDistribution[user.favoriteCS106BTopic] || 0) + 1;
-      stats.teachingStyleDistribution[user.teachingStyle] = (stats.teachingStyleDistribution[user.teachingStyle] || 0) + 1;
-      stats.hangoutDistribution[user.preferredHangout] = (stats.hangoutDistribution[user.preferredHangout] || 0) + 1;
-    });
+    if (value && typeof value.toDate === 'function') {
+      return value.toDate().toISOString();
+    }
 
-    return stats;
+    if (value instanceof Date) {
+      return value.toISOString();
+    }
+
+    if (typeof value === 'object') {
+      return JSON.stringify(value);
+    }
+
+    return String(value);
   };
 
   const exportToCSV = () => {
     if (users.length === 0) return;
 
-    const headers = Object.keys(users[0]).filter(key => key !== 'id');
+    const headers = Array.from(
+      new Set(users.flatMap((user) => Object.keys(user)))
+    ).filter((key) => key !== 'id');
+
     const csvContent = [
       headers.join(','),
-      ...users.map(user => 
-        headers.map(header => {
-          const value = user[header];
-          if (value instanceof Date) {
-            return value.toISOString();
-          }
-          return `"${String(value || '').replace(/"/g, '""')}"`;
-        }).join(',')
+      ...users.map((user) =>
+        headers
+          .map((header) => {
+            const value = formatValue(user[header]);
+            return `"${value.replace(/"/g, '""')}"`;
+          })
+          .join(',')
       )
     ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
+
     a.href = url;
-    a.download = `plate-drop-data-${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `plate-drop-users-${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
+
     window.URL.revokeObjectURL(url);
   };
+
+  const callAdminApi = async (path, body = {}) => {
+    if (!adminSecret.trim()) {
+      alert('Paste your ADMIN_SECRET first.');
+      return;
+    }
+
+    try {
+      setActionLoading(true);
+      setActionMessage('');
+
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminSecret.trim()}`
+        },
+        body: JSON.stringify(body)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Request failed');
+      }
+
+      setActionMessage(JSON.stringify(data, null, 2));
+      await loadData();
+    } catch (error) {
+      console.error(error);
+      setActionMessage(`Error: ${error.message}`);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const recomputeMatches = () => {
+    callAdminApi('/api/recompute-matches');
+  };
+
+  const sendTestEmail = () => {
+    if (!testEmail.trim()) {
+      alert('Enter a test email first.');
+      return;
+    }
+
+    callAdminApi('/api/test-email', {
+      to: testEmail.trim()
+    });
+  };
+
+  const releaseMatchesNow = () => {
+    const confirmed = window.confirm(
+      'This will send real match emails now. Are you sure?'
+    );
+
+    if (!confirmed) return;
+
+    callAdminApi('/api/release-matches', {
+      force: true
+    });
+  };
+
+  const releasedCount = matches.filter((match) => match.released).length;
 
   return (
     <div className="min-h-screen">
       <nav className="bg-white shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex justify-between items-center">
+          <div className="flex justify-between items-center gap-4">
             <button
               onClick={() => navigate('/')}
               className="flex items-center space-x-2 text-gray-700 hover:text-cardinal transition"
@@ -89,10 +185,14 @@ function Admin() {
               <ArrowLeft className="w-5 h-5" />
               <span>Back</span>
             </button>
+
             <div className="flex items-center space-x-2">
               <Heart className="w-6 h-6 text-cardinal" fill="currentColor" />
-              <h1 className="text-xl font-bold text-cardinal">Admin Dashboard</h1>
+              <h1 className="text-xl font-bold text-cardinal">
+                Admin Dashboard
+              </h1>
             </div>
+
             <button
               onClick={exportToCSV}
               className="flex items-center space-x-2 bg-cardinal text-white px-4 py-2 rounded-lg hover:bg-cardinal-dark transition"
@@ -107,112 +207,238 @@ function Admin() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         {loading ? (
           <div className="text-center py-20">
-            <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-cardinal mx-auto"></div>
+            <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-cardinal mx-auto" />
             <p className="mt-4 text-gray-600">Loading data...</p>
           </div>
         ) : (
           <>
+            <div className="bg-white rounded-2xl shadow-lg p-6 mb-8">
+              <h2 className="text-xl font-bold text-gray-900 mb-4">
+                Admin Actions
+              </h2>
+
+              <div className="grid md:grid-cols-3 gap-4 mb-4">
+                <input
+                  type="password"
+                  value={adminSecret}
+                  onChange={(event) => setAdminSecret(event.target.value)}
+                  placeholder="ADMIN_SECRET"
+                  className="px-4 py-3 border border-gray-300 rounded-lg"
+                />
+
+                <input
+                  type="email"
+                  value={testEmail}
+                  onChange={(event) => setTestEmail(event.target.value)}
+                  placeholder="your-email@stanford.edu"
+                  className="px-4 py-3 border border-gray-300 rounded-lg"
+                />
+
+                <button
+                  onClick={sendTestEmail}
+                  disabled={actionLoading}
+                  className="flex items-center justify-center space-x-2 bg-blue-600 text-white px-4 py-3 rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
+                >
+                  <Mail className="w-5 h-5" />
+                  <span>Send Test Email</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                <button
+                  onClick={recomputeMatches}
+                  disabled={actionLoading}
+                  className="flex items-center space-x-2 bg-gray-900 text-white px-4 py-3 rounded-lg hover:bg-black transition disabled:opacity-50"
+                >
+                  <RefreshCw className="w-5 h-5" />
+                  <span>Recompute Matches</span>
+                </button>
+
+                <button
+                  onClick={releaseMatchesNow}
+                  disabled={actionLoading}
+                  className="flex items-center space-x-2 bg-cardinal text-white px-4 py-3 rounded-lg hover:bg-cardinal-dark transition disabled:opacity-50"
+                >
+                  <Send className="w-5 h-5" />
+                  <span>Release Matches Now</span>
+                </button>
+
+                <button
+                  onClick={loadData}
+                  disabled={actionLoading}
+                  className="px-4 py-3 rounded-lg border border-gray-300 hover:bg-gray-50 transition disabled:opacity-50"
+                >
+                  Refresh Dashboard
+                </button>
+              </div>
+
+              {actionMessage && (
+                <pre className="mt-4 bg-gray-900 text-green-200 p-4 rounded-lg text-xs overflow-x-auto whitespace-pre-wrap">
+                  {actionMessage}
+                </pre>
+              )}
+            </div>
+
             <div className="grid md:grid-cols-3 gap-6 mb-12">
               <div className="bg-white rounded-2xl shadow-lg p-6">
                 <div className="flex items-center justify-between mb-4">
                   <Users className="w-10 h-10 text-cardinal" />
-                  <span className="text-4xl font-bold text-cardinal">{stats.totalUsers}</span>
+                  <span className="text-4xl font-bold text-cardinal">
+                    {users.length}
+                  </span>
                 </div>
-                <h3 className="text-lg font-semibold text-gray-900">Total Users</h3>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Total Users
+                </h3>
               </div>
 
               <div className="bg-white rounded-2xl shadow-lg p-6">
                 <div className="flex items-center justify-between mb-4">
                   <TrendingUp className="w-10 h-10 text-green-600" />
                   <span className="text-4xl font-bold text-green-600">
-                    {stats.totalUsers > 0 ? Math.round((stats.totalUsers * (stats.totalUsers - 1)) / 2) : 0}
+                    {matches.length}
                   </span>
                 </div>
-                <h3 className="text-lg font-semibold text-gray-900">Possible Matches</h3>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Match Docs
+                </h3>
               </div>
 
               <div className="bg-white rounded-2xl shadow-lg p-6">
                 <div className="flex items-center justify-between mb-4">
                   <Heart className="w-10 h-10 text-pink-600" fill="currentColor" />
                   <span className="text-4xl font-bold text-pink-600">
-                    {Object.keys(stats.topicDistribution).length}
+                    {releasedCount}
                   </span>
                 </div>
-                <h3 className="text-lg font-semibold text-gray-900">Topic Variety</h3>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Emails Released
+                </h3>
               </div>
             </div>
 
-            <div className="grid md:grid-cols-2 gap-6 mb-12">
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h3 className="text-xl font-bold text-gray-900 mb-4">Year Distribution</h3>
-                <div className="space-y-2">
-                  {Object.entries(stats.yearDistribution).map(([year, count]) => (
-                    <div key={year} className="flex justify-between items-center">
-                      <span className="text-gray-700">{year}</span>
-                      <div className="flex items-center space-x-2">
-                        <div className="w-32 bg-gray-200 rounded-full h-2">
-                          <div
-                            className="bg-cardinal h-2 rounded-full"
-                            style={{ width: `${(count / stats.totalUsers) * 100}%` }}
-                          />
-                        </div>
-                        <span className="text-gray-900 font-semibold w-8 text-right">{count}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+            <div className="bg-white rounded-2xl shadow-lg p-6 mb-12">
+              <h3 className="text-xl font-bold text-gray-900 mb-4">
+                Current Matches
+              </h3>
 
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h3 className="text-xl font-bold text-gray-900 mb-4">Favorite Topics</h3>
-                <div className="space-y-2">
-                  {Object.entries(stats.topicDistribution)
-                    .sort((a, b) => b[1] - a[1])
-                    .slice(0, 5)
-                    .map(([topic, count]) => (
-                      <div key={topic} className="flex justify-between items-center">
-                        <span className="text-gray-700 text-sm">{topic}</span>
-                        <div className="flex items-center space-x-2">
-                          <div className="w-32 bg-gray-200 rounded-full h-2">
-                            <div
-                              className="bg-blue-600 h-2 rounded-full"
-                              style={{ width: `${(count / stats.totalUsers) * 100}%` }}
-                            />
-                          </div>
-                          <span className="text-gray-900 font-semibold w-8 text-right">{count}</span>
-                        </div>
-                      </div>
-                    ))}
+              {matches.length === 0 ? (
+                <p className="text-gray-500">
+                  No matches have been generated yet. Click “Recompute Matches.”
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Person
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Type
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Matches
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Released
+                        </th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {matches.map((match) => (
+                        <tr key={match.id} className="hover:bg-gray-50">
+                          <td className="px-6 py-4 whitespace-nowrap text-sm">
+                            <div className="font-medium text-gray-900">
+                              {match.name}
+                            </div>
+                            <div className="text-gray-500">{match.email}</div>
+                          </td>
+
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {match.groupType}
+                          </td>
+
+                          <td className="px-6 py-4 text-sm text-gray-500">
+                            {(match.matches || [])
+                              .map((matchedUser) => matchedUser.name)
+                              .join(', ')}
+                          </td>
+
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {match.released ? 'Yes' : 'No'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
+              )}
             </div>
 
             <div className="bg-white rounded-2xl shadow-lg p-6">
-              <h3 className="text-xl font-bold text-gray-900 mb-4">All Users</h3>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Year</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Favorite Topic</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Teaching Style</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {users.map((user) => (
-                      <tr key={user.id} className="hover:bg-gray-50">
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{user.name}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.email}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.year}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.favoriteCS106BTopic}</td>
-                        <td className="px-6 py-4 text-sm text-gray-500">{user.teachingStyle}</td>
+              <h3 className="text-xl font-bold text-gray-900 mb-4">
+                All Users
+              </h3>
+
+              {users.length === 0 ? (
+                <p className="text-gray-500">No profiles submitted yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        {[
+                          'Name',
+                          'Email',
+                          'Year',
+                          'Ideal Date',
+                          'Hangout',
+                          'Weekend'
+                        ].map((header) => (
+                          <th
+                            key={header}
+                            className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                          >
+                            {header}
+                          </th>
+                        ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {users.map((user) => (
+                        <tr key={user.id} className="hover:bg-gray-50">
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                            {user.name}
+                          </td>
+
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {user.email}
+                          </td>
+
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {user.year}
+                          </td>
+
+                          <td className="px-6 py-4 text-sm text-gray-500">
+                            {user.idealDate}
+                          </td>
+
+                          <td className="px-6 py-4 text-sm text-gray-500">
+                            {user.preferredHangout}
+                          </td>
+
+                          <td className="px-6 py-4 text-sm text-gray-500">
+                            {user.weekendActivity}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </>
         )}

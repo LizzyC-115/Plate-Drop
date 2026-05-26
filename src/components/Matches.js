@@ -8,7 +8,9 @@ function Matches({ user }) {
   const [userEmail, setUserEmail] = useState('');
 
   useEffect(() => {
-    const savedEmail = localStorage.getItem('plateDropEmail');
+    const savedEmail = String(localStorage.getItem('plateDropEmail') || '')
+      .trim()
+      .toLowerCase();
     if (savedEmail) {
       setHasProfile(true);
       setUserEmail(savedEmail);
@@ -16,18 +18,21 @@ function Matches({ user }) {
   }, []);
 
   // Set your reveal date here!
-  const revealDate = new Date('2026-06-01T12:00:00');
+  const revealDate = new Date(
+    process.env.REACT_APP_REVEAL_AT || '2026-05-27T12:00:00-07:00'
+  );
   const now = new Date();
   const isRevealed = now >= revealDate;
 
   const formatDate = (date) => {
-    return date.toLocaleDateString('en-US', { 
-      weekday: 'long', 
-      year: 'numeric', 
-      month: 'long', 
+    return date.toLocaleString('en-US', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
       day: 'numeric',
       hour: 'numeric',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZoneName: 'short'
     });
   };
 
@@ -74,7 +79,7 @@ function Matches({ user }) {
             </h2>
             
             <p className="text-xl text-gray-600 mb-8">
-              Your matches will be revealed on:
+              Your matches will be emailed on:
             </p>
 
             <div className="bg-cardinal/10 rounded-2xl p-6 mb-8 inline-block">
@@ -91,7 +96,7 @@ function Matches({ user }) {
                   <span className="font-semibold">You're all set!</span>
                 </div>
                 <p className="text-green-600 text-sm">
-                  We'll send your matches to <strong>{userEmail}</strong> on reveal day!
+                  We'll send your matches to <strong>{userEmail}</strong> on Wednesday, May 27, 2026 at noon.
                 </p>
               </div>
             ) : (
@@ -135,7 +140,7 @@ function Matches({ user }) {
                   </div>
                   <div>
                     <p className="font-medium text-gray-900">Get your matches via email</p>
-                    <p className="text-sm text-gray-500">We'll send you your top matches!</p>
+                    <p className="text-sm text-gray-500">Matches are emailed at noon on Wednesday, May 27, 2026.</p>
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
@@ -152,7 +157,7 @@ function Matches({ user }) {
 
             <div className="mt-8 flex items-center justify-center space-x-2 text-gray-400">
               <Mail className="w-4 h-4" />
-              <span className="text-sm">Matches will be sent to your Stanford email</span>
+              <span className="text-sm">Matches will be sent to your saved email</span>
             </div>
           </div>
         ) : (
