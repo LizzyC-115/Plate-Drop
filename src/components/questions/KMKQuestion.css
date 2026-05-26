@@ -1,0 +1,251 @@
+/* src/components/questions/KMKQuestion.css */
+
+.kmk-question {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.kmk-header {
+  margin-bottom: 20px;
+}
+
+.kmk-prompt {
+  margin: 0 0 14px;
+  font-size: clamp(1.75rem, 7vw, 2.35rem);
+  line-height: 1.15;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.kmk-instructions {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.kmk-options-panel {
+  padding: 16px;
+  border: 2px solid #e5e7eb;
+  border-radius: 18px;
+  background: #f8fafc;
+  margin-bottom: 16px;
+}
+
+.kmk-section-label {
+  margin: 0 0 12px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.kmk-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kmk-option-card {
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 2px solid #d1d5db;
+  border-radius: 12px;
+  background: white;
+  color: #020617;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kmk-option-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.kmk-option-card--selected {
+  border-color: #991b1b;
+  box-shadow: 0 0 0 3px rgba(153, 27, 27, 0.12);
+}
+
+.kmk-option-card--assigned {
+  opacity: 0.72;
+}
+
+.kmk-option-image {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+.kmk-option-label {
+  font-weight: 800;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kmk-option-badge {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.kmk-selection-panel {
+  min-height: 48px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff7ed;
+  color: #7c2d12;
+  text-align: center;
+}
+
+.kmk-selection-panel p {
+  margin: 0;
+}
+
+.kmk-slots {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.kmk-slot-card {
+  min-height: 168px;
+  padding: 14px;
+  border-radius: 18px;
+  border: 2px solid transparent;
+}
+
+.kmk-slot-card--kiss {
+  background: #fff1f2;
+  border-color: #ffe4e6;
+}
+
+.kmk-slot-card--marry {
+  background: #faf5ff;
+  border-color: #f3e8ff;
+}
+
+.kmk-slot-card--kill {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.kmk-slot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.kmk-slot-header h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.kmk-slot-count {
+  font-weight: 700;
+  color: #64748b;
+}
+
+.kmk-slot-body {
+  min-height: 62px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.kmk-assigned-chip {
+  border: 2px solid #cbd5e1;
+  background: white;
+  border-radius: 999px;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  color: #0f172a;
+  touch-action: manipulation;
+}
+
+.kmk-empty-slot {
+  color: #94a3b8;
+}
+
+.kmk-slot-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.kmk-assign-button,
+.kmk-clear-button,
+.kmk-submit-button {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kmk-assign-button {
+  background: #991b1b;
+  color: white;
+}
+
+.kmk-clear-button {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+.kmk-submit-button {
+  margin-top: 18px;
+  background: #991b1b;
+  color: white;
+}
+
+.kmk-assign-button:disabled,
+.kmk-clear-button:disabled,
+.kmk-submit-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+@media (min-width: 640px) {
+  .kmk-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .kmk-slots {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .kmk-slot-card {
+    min-height: 210px;
+  }
+}
